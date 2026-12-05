@@ -1,0 +1,22 @@
+name,value,unit,source,role,uncertainty_or_range
+z_observed,8.129,dimensionless,2611.31385v1.pdf,observed,0.005 systematic
+cosmic_age_at_z_observed,630,Myr,2611.31385v1.pdf,observed,cosmology dependent
+m_bh_reference,3.6307805e8,M_sun,2611.31385v1.pdf,derived from log10=8.56,0.43 dex total
+m_bh_calibration_range,10^8.33--10^8.89,M_sun,2611.31385v1.pdf,derived calibration range,systematic calibration spread
+l_bol,1.2022644e46,erg s^-1,2611.31385v1.pdf,derived,0.02 dex statistical only
+lambda_edd_reference,0.26,dimensionless,2611.31385v1.pdf,derived from Hbeta VP06,0.17--0.45 total
+lambda_edd_calibration_range,0.12--0.44,dimensionless,2611.31385v1.pdf,derived calibration range,calibration dependent
+fwhm_hbeta_blr,3160,km s^-1,2611.31385v1.pdf,observed,270
+log_l_hbeta_blr,43.52,log10 erg s^-1,2611.31385v1.pdf,observed,0.03
+log_lambda_l_lambda_5100,45.30,log10 erg s^-1,2611.31385v1.pdf,observed,0.02
+log_lambda_l_lambda_3000,45.51,log10 erg s^-1,2611.31385v1.pdf,observed,0.02
+m1450,-24.08,AB mag,2611.31385v1.pdf,observed,0.06
+z_seed_baseline,20,dimensionless,model choice,assumption,15--30 scan
+m_seed_baseline,2e5,M_sun,model inference from endpoint,assumption,1e2--1e6 scan
+radiative_efficiency,0.10,dimensionless,model choice,assumption,0.06--0.20 scan
+alpha_transport,0.10,dimensionless,model choice,assumption,0.01--0.30 scan
+sigma_turbulent,31,km s^-1,model inference from transport rate,assumption,20--60 scan
+radius_one_zone,10,pc,model choice,assumption,1--100 scan
+external_supply_rate,10,M_sun yr^-1,model choice,assumption,3--50 scan
+epsilon_ff_one_zone,0.0013,dimensionless,model closure,assumption,1e-4--3e-2 scan
+wind_mass_loading,1,dimensionless,model closure,assumption,0--10 scan

@@ -4,38 +4,19 @@ This repository contains the Python implementation and compact machine-readable 
 
 These are research models and sensitivity tests, not radiation-hydrodynamic simulations. The torque prescription is not calibrated as a universal transport law.
 
-## Contents
+## Reproduce the revised Letter
 
-- model_baseline.py implements the cosmological-age and black-hole mass-budget baseline.
-- model_feedback.py evolves a finite-volume nuclear disc with local transport, star formation, and wind loss.
-- model_global_torque.py implements the independent global-torque closure.
-- chen_constraint.py, blr_transfer.py, and blr_visibility.py evaluate host, broad-line photon-budget, and visibility constraints.
-- test_stellar_gravity.py rebuilds the stellar-geometry grid and evaluates threshold sensitivities.
-- run_global_torque_grid.py rebuilds the global-torque sensitivity grid.
-- run_blr_cloudy.py runs the optional Cloudy photoionization grid. analyze_cloudy_balmer.py analyzes completed Cloudy runs.
-- make_figures.py rebuilds the study figures and geometry/profile CSV summaries.
-- Included CSV files contain compact input constraints and archived grid or derived results.
-
-The TeX manuscript and compiled manuscript PDF are not included.
-
-## Requirements
-
-Python 3.10 or later is recommended. Install dependencies with:
+Install the dependencies and run the following commands in the repository root:
 
     python -m pip install -r requirements.txt
-
-## Reproduce calculations
-
-From the repository root:
-
+    python run_stability_tests.py
     python make_figures.py
-    python run_global_torque_grid.py
-    python test_stellar_gravity.py --thresholds-only
-    python -m pytest -q
 
-Running test_stellar_gravity.py without --thresholds-only recomputes the full stellar-geometry grid and overwrites stellar_gravity_grid.csv. The shorter threshold-only mode reads the archived grid and updates stellar_gravity_thresholds.csv. The plotting script writes figures under figures/ and updates geometry_series.csv and radial_profiles.csv.
+The driver evaluates 48 paired-geometry cases with the local ring model in model_feedback.py. In stability_tests.csv each row is a single integration. A stellar scale of zero denotes birth rings. A scale of 10 pc denotes a Plummer profile. The columns record final black hole mass in solar masses, luminosity relative to the observed value, Eddington ratio, gas and stellar budgets, and the fraction of stars formed above Q=2. The reference comparisons use 30 rings and a step of 0.025 Myr. Runs with a rising supply preserve the total delivered mass. The refinement experiment keeps the continuum transport coefficient and physical supply annulus fixed.
 
-The global-torque and stellar-gravity scripts write their corresponding grid CSVs and diagnostic plots or summaries in the repository root.
+stability_profiles.csv contains occupied terminal rings. stability_history.csv gives 5 Myr samples and final values for the six constant-supply reference runs. The figure script reads all three tables and writes the radial, endpoint and history panels to figures/.
+
+The earlier geometry and torque surveys remain available through test_stellar_gravity.py and run_global_torque_grid.py. The torque comparison uses different inner-boundary physics and is an exploratory calculation. Historical figure scripts can be retrieved from commit 0963c4a. Run python -m pytest -q for the torque regression suite.
 
 ## Optional Cloudy calculations
 

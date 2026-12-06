@@ -109,6 +109,16 @@ def local_closure(mass, mbh, sigma_floor_km_s, q_target, alpha,
     return values
 
 
+def _apply_stability_law(states, law, threshold):
+    if law == "baseline":
+        return
+    for state in states:
+        if law == "smooth":
+            state["epsilon_ff"] /= 1.0 + (state["q"]/threshold)**2
+        elif state["q"] > threshold:
+            state["epsilon_ff"] = 0.0
+
+
 def _linear_update(mass, source, sink_rate, dt):
     """Exact update for dm/dt = source - sink_rate*m with constant coefficients."""
     if sink_rate <= 0.0:
@@ -153,15 +163,31 @@ def run_feedback(
     dt_myr=0.05,
     stellar_retention=0.0,
     stellar_scale_pc=0.0,
+    n_ring=N_RING, q_law="baseline", q_crit=2.0, supply_history="constant", return_history=False,
 ):
     if not 0 <= stellar_retention <= 1 or stellar_scale_pc < 0:
         raise ValueError("invalid stellar retention or Plummer scale")
     duration = base.cosmic_age_myr(base.ZOBS) - base.cosmic_age_myr(z_seed)
-    mass = [0.0] * N_RING
-    stars = [0.0] * N_RING
-    _, radii, _, _ = ring_geometry()
-    supply_index = min(range(N_RING), key=lambda i: abs(radii[i] - supply_radius_pc))
-    mass[supply_index] = m_gas_initial
+    if n_ring < N_RING or n_ring % N_RING:
+        raise ValueError("use an integer refinement of the reference grid")
+    if q_law not in ("baseline", "smooth", "hard") or q_crit <= 0:
+        raise ValueError("invalid stability law")
+    if supply_history not in ("constant", "rising"):
+        raise ValueError("invalid supply history")
+    # Preserve the reference annulus and distribute its gas uniformly in log r.
+    _, reference_r, reference_dr, _ = ring_geometry()
+    supply_index = min(range(N_RING), key=lambda i: abs(reference_r[i]-supply_radius_pc))
+    _, radii, _, _ = ring_geometry(n_ring)
+    refinement = n_ring // N_RING
+    weights = [float(i // refinement == supply_index) / refinement for i in range(n_ring)]
+    mass = [w * m_gas_initial for w in weights]
+    stars = [0.0] * n_ring
+    high_q_stars = 0.0
+    history = []
+    next_sample = 5.0
+    # Hold the continuum flux coefficient alpha * dr/r at its reference value.
+    width_ratio = 2.0 * math.sinh(math.log(R_OUT_PC/R_IN_PC)/(2*n_ring))
+    ring_alpha = alpha * (reference_dr[0]/reference_r[0]) / width_ratio
     mbh = m_seed
     mstar = 0.0
     mwind = 0.0
@@ -177,23 +203,27 @@ def run_feedback(
 
     while t < duration - 1e-12:
         local = local_closure(
-            mass, mbh, sigma_floor_km_s, q_target, alpha,
+            mass, mbh, sigma_floor_km_s, q_target, ring_alpha,
             epsilon_ff_max, sigma_sf_km_s, momentum_boost, eta_max, current_field(),
         )
+        _apply_stability_law(local, q_law, q_crit)
         dt = min(dt_myr, duration - t)
+        step_supply = mdot_ext
+        if supply_history == "rising":
+            step_supply *= 2.0 * (t + dt/2) / duration
         incoming = 0.0
-        new_mass = [0.0] * N_RING
-        transfers = [0.0] * N_RING
+        new_mass = [0.0] * n_ring
+        transfers = [0.0] * n_ring
         stars_step = 0.0
         winds_step = 0.0
         momentum_step = 0.0
 
-        for i in range(N_RING - 1, -1, -1):
+        for i in range(n_ring - 1, -1, -1):
             state = local[i]
             k_star = state["epsilon_ff"] / max(state["t_ff_myr"], 1e-30)
             k_wind = state["eta_wind"] * k_star
             k_transport = 1.0 / max(state["t_transport_myr"], 1e-30)
-            source = incoming + (mdot_ext if i == supply_index else 0.0)
+            source = incoming + step_supply * weights[i]
 
             if i > 0:
                 k_total = k_star + k_wind + k_transport
@@ -244,6 +274,8 @@ def run_feedback(
             transfers[i] = transferred_mass
             stars_step += formed
             stars[i] += formed
+            if state["q"] > q_crit:
+                high_q_stars += formed
             winds_step += wind
             momentum_step += wind * state["v_escape_km_s"] * 1.0e0
             if i > 0:
@@ -257,11 +289,16 @@ def run_feedback(
         mbh += (1.0 - epsilon) * transfers[0]
         t += dt
         steps += 1
+        if return_history and (t >= next_sample-1e-8 or t >= duration-1e-10):
+            history.append(dict(time_myr=t, bh_mass=mbh, stars=mstar,
+                                high_q_stars=high_q_stars))
+            next_sample += 5.0
 
     local = local_closure(
-        mass, mbh, sigma_floor_km_s, q_target, alpha,
+        mass, mbh, sigma_floor_km_s, q_target, ring_alpha,
         epsilon_ff_max, sigma_sf_km_s, momentum_boost, eta_max, current_field(),
     )
+    _apply_stability_law(local, q_law, q_crit)
     inner = local[0]
     occupied = [state for state, mi in zip(local, mass) if mi > 1.0]
     diagnostic_local = occupied or local
@@ -279,7 +316,7 @@ def run_feedback(
         q_target=q_target, mdot_ext_msun_yr=mdot_ext_msun_yr,
         epsilon_ff_max=epsilon_ff_max, sigma_sf_km_s=sigma_sf_km_s,
         momentum_boost=momentum_boost, eta_max=eta_max,
-        m_gas_initial=m_gas_initial, supply_radius_pc=supply_radius_pc, n_ring=N_RING,
+        m_gas_initial=m_gas_initial, supply_radius_pc=supply_radius_pc, n_ring=n_ring,
         m_bh_final=mbh, lambda_edd_final=lambda_edd,
         l_bol_final_erg_s=lbol, mdot_bh_final_msun_yr=mdot_bh_final/1e6,
         m_gas_final=sum(mass), m_star_formed=mstar, m_wind_lost=mwind,
@@ -297,7 +334,10 @@ def run_feedback(
         target_lambda_ok=float(base.LLOW <= lambda_edd <= base.LHIGH),
         joint_ok=float(base.MLOW <= mbh <= base.MHIGH and base.LLOW <= lambda_edd <= base.LHIGH),
     )
+    if return_history:
+        result["history"] = history
     if return_profile:
+        result["stars_above_qcrit_msun"] = high_q_stars
         result["profile"] = [
             dict(
                 radius_pc=state["radius_pc"],
